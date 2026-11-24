@@ -393,13 +393,15 @@ namespace CAHFS_Recharges.Services
                 var udfTestCode = SafeTrim(i.TestCode, 50);
                 var udfTestName = SafeTrim(i.TestName, 50);
                 // Accession# = GP SOP10106.USERDEF1 when present; else full Original Doc # (avoid INV00000 truncate)
-                // Submitter = Client ID (GP CUSTNMBR)
+                // Submitter = StarLIMS folder Submitter (Client_Name); fallback GP Client ID
                 var udfFolderNo = SafeTrim(
                     !string.IsNullOrWhiteSpace(i.AccessionNumber)
                         ? i.AccessionNumber
                         : i.OrignalDocNumber,
                     50);
-                var udfSubmitterName = SafeTrim(i.ClientID, 50);
+                var udfSubmitterName = SafeTrim(
+                    !string.IsNullOrWhiteSpace(i.ClientName) ? i.ClientName : i.ClientID,
+                    50);
 
                 var desc = BuildLineDescription(i, integration); // max 100
 

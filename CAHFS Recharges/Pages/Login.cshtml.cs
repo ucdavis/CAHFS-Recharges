@@ -1,24 +1,25 @@
+using CAHFS_Recharges.Authorization;
 using CAHFS_Recharges.Models;
+using CAHFS_Recharges.Models.Options;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.AspNetCore.Authorization;
-using Microsoft.AspNetCore.Http.Extensions;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.Extensions.Options;
-using System.Net;
 
 namespace CAHFS_Recharges.Pages
 {
-    /// Branded CAEI login entry. CAS redirect runs only via the Cas handler.
+    /// Branded CAEI login entry. Entra challenge runs via the Entra handler.
     [AllowAnonymous]
     public class LoginModel : PageModel
     {
-        private readonly CasSettings _settings;
+        private readonly EntraIdSettings _entraIdSettings;
 
-        public LoginModel(IOptions<CasSettings> settingsOptions)
+        public LoginModel(IOptions<EntraIdSettings> entraIdOptions)
         {
-            _settings = settingsOptions.Value;
+            _entraIdSettings = entraIdOptions.Value;
         }
 
         [BindProperty(SupportsGet = true)]
@@ -27,9 +28,10 @@ namespace CAHFS_Recharges.Pages
         [BindProperty(SupportsGet = true)]
         public bool SignedOut { get; set; }
 
+        public bool EntraConfigured => _entraIdSettings.IsConfigured;
+
         public async Task<IActionResult> OnGetAsync()
         {
-            // After Logout, never bounce back to Home if the auth cookie failed to clear (common on IIS PathBase/HTTP).
             if (SignedOut)
             {
                 await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
@@ -48,46 +50,24 @@ namespace CAHFS_Recharges.Pages
             return Page();
         }
 
-        /// Starts the UC Davis CAS login redirect (same service URL construction as before).
-        public IActionResult OnGetCas()
+        /// Starts Microsoft Entra ID (OIDC) login.
+        public IActionResult OnGetEntra()
         {
+            if (!_entraIdSettings.IsConfigured)
+                return RedirectToPage("/Login", new { ReturnUrl, SignedOut });
+
             if (User.Identity?.IsAuthenticated == true && !SignedOut)
                 return LocalRedirect(GetSafeAppReturnUrl());
 
-            Uri url = new(Request.GetDisplayUrl());
-            string baseURl = url.GetLeftPart(UriPartial.Authority);
-            string returnURL = HttpHelper.GetRootURL().Replace(baseURl, "").Replace("Login", "", StringComparison.CurrentCultureIgnoreCase);
-
-            if (!string.IsNullOrEmpty(Request.Query["ReturnUrl"]))
+            var props = new OpenIdConnectChallengeProperties
             {
-                returnURL = Request.Query["ReturnUrl"].ToString();
-            }
-            else if (!string.IsNullOrEmpty(ReturnUrl))
-            {
-                returnURL = ReturnUrl;
-            }
+                RedirectUri = GetSafeAppReturnUrl()
+            };
 
-            returnURL = HttpHelper.WithPathBase(Request, returnURL);
+            if (SignedOut)
+                props.Prompt = "select_account";
 
-            var forceRenew = SignedOut
-                || Request.Cookies.ContainsKey(LogoutModel.RequireCasRenewCookieName);
-
-            if (Request.Cookies.ContainsKey(LogoutModel.RequireCasRenewCookieName))
-            {
-                Response.Cookies.Delete(
-                    LogoutModel.RequireCasRenewCookieName,
-                    new CookieOptions { Secure = true, SameSite = SameSiteMode.Strict, Path = "/" });
-            }
-
-            var redirectUrl = HttpHelper.GetRootURL() + new PathString("/CasLogin");
-            var authorizationEndpoint = (_settings.CasBaseUrl ?? string.Empty).TrimEnd('/') + "/login?service=" +
-                WebUtility.UrlEncode(redirectUrl + "?ReturnUrl=" + WebUtility.UrlEncode(returnURL));
-
-            // After logout, require primary credentials even if the campus CAS TGC is still present.
-            if (forceRenew)
-                authorizationEndpoint += "&renew=true";
-
-            return new RedirectResult(authorizationEndpoint);
+            return Challenge(props, EntraIdClaimMapper.AuthenticationScheme);
         }
 
         private string GetSafeAppReturnUrl()

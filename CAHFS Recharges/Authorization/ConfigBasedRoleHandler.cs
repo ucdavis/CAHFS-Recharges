@@ -3,7 +3,7 @@ using Microsoft.AspNetCore.Authorization;
 namespace CAHFS_Recharges.Authorization
 {
     /// Authorization handler that evaluates RoleRequirement via ICaeiRoleResolver.
-    /// Fail closed: unlisted CAS users do not satisfy Viewer (or any role).
+    /// Fail closed: unlisted Kerberos users do not satisfy Viewer (or any role).
     public class ConfigBasedRoleHandler : AuthorizationHandler<RoleRequirement>
     {
         private readonly ICaeiRoleResolver _roleResolver;

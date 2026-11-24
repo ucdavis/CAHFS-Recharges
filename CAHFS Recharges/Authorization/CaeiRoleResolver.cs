@@ -57,7 +57,7 @@ namespace CAHFS_Recharges.Authorization
             return names.Contains(trimmed) || names.Contains(Normalize(trimmed));
         }
 
-        /// CAS may return the Kerberos id or the same id with a domain.
+        /// IdP may return the Kerberos id or the same id with a domain.
         internal static string Normalize(string value)
         {
             var slash = value.LastIndexOf('\\');

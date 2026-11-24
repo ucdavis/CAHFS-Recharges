@@ -14,17 +14,17 @@ using CAHFS_Recharges.Services.Lockbox;
 using Hangfire;
 using Hangfire.SqlServer;
 using Joonasw.AspNetCore.SecurityHeaders;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
+using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using NLog;
 using NLog.Web;
-using Polly;
-using Polly.Extensions.Http;
-using Polly.Timeout;
 using Quartz;
 using System.Security.Claims;
 using System.Xml.Linq;
@@ -97,7 +97,6 @@ try
         options.Conventions.AuthorizeFolder("/", CaeiPolicies.AppUserPolicy);
         options.Conventions.AllowAnonymousToPage("/Login");
         options.Conventions.AllowAnonymousToPage("/Logout");
-        options.Conventions.AllowAnonymousToPage("/CasLogin");
         options.Conventions.AllowAnonymousToPage("/Error");
         options.Conventions.AllowAnonymousToPage("/Denied");
         options.Conventions.AllowAnonymousToPage("/AccessDenied");
@@ -133,8 +132,14 @@ try
         options.Cookie.Name = "CAHFSRecharge.Antiforgery";
     });
 
-    // CAS cookie auth
-    builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
+    // Entra ID settings (SSM /Shared/EntraId/* → EntraId:TenantId / ClientId)
+    builder.Services.Configure<EntraIdSettings>(
+        builder.Configuration.GetSection(EntraIdSettings.SectionName));
+    var entraIdSettings = builder.Configuration.GetSection(EntraIdSettings.SectionName).Get<EntraIdSettings>()
+        ?? new EntraIdSettings();
+
+    // Shared app cookie + Entra OIDC (same cookie shape as former CAS SignIn)
+    var authenticationBuilder = builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
         .AddCookie(options =>
         {
             options.Cookie.Name = HttpHelper.AuthCookieName;
@@ -147,8 +152,14 @@ try
             options.ExpireTimeSpan = TimeSpan.FromHours(12);
         });
 
-    // CAS settings
-    builder.Services.Configure<CasSettings>(builder.Configuration.GetSection("Cas"));
+    if (entraIdSettings.IsConfigured)
+    {
+        AddEntraIdAuthentication(authenticationBuilder, entraIdSettings);
+    }
+    else
+    {
+        logger.Fatal("Entra ID is not configured (need /Shared/EntraId/TenantId and ClientId). Sign-in will not work until those SSM parameters are readable.");
+    }
 
     // AWS / appsettings Authorization contract (Admins, Operators, Viewers, ProductFamilies, Labs)
     builder.Services.Configure<CaeiAuthorizationOptions>(
@@ -161,13 +172,14 @@ try
     // Authorization policies
     builder.Services.AddAuthorization(options =>
     {
-        // Legacy policy (kept for backwards compatibility)
-        options.AddPolicy("CAHFSUser", policy => policy.RequireClaim(ClaimTypes.AuthenticationMethod, "CAS"));
+        // Legacy policy name (AuthenticationMethod is now EntraId)
+        options.AddPolicy("CAHFSUser", policy =>
+            policy.RequireClaim(ClaimTypes.AuthenticationMethod, EntraIdClaimMapper.AuthenticationMethod));
 
         // Layer 0: must be on Admins, Operators, or Viewers (fail closed — no implicit Viewer)
         options.AddPolicy(CaeiPolicies.AppUserPolicy, policy =>
             policy.RequireAuthenticatedUser()
-                  .RequireClaim(ClaimTypes.AuthenticationMethod, "CAS")
+                  .RequireClaim(ClaimTypes.AuthenticationMethod, EntraIdClaimMapper.AuthenticationMethod)
                   .AddRequirements(new RoleRequirement(CaeiRoles.Viewer)));
 
         // CAEI role-based policies
@@ -185,7 +197,7 @@ try
 
         options.DefaultPolicy = new AuthorizationPolicyBuilder()
             .RequireAuthenticatedUser()
-            .RequireClaim(ClaimTypes.AuthenticationMethod, "CAS")
+            .RequireClaim(ClaimTypes.AuthenticationMethod, EntraIdClaimMapper.AuthenticationMethod)
             .AddRequirements(new RoleRequirement(CaeiRoles.Viewer))
             .Build();
     });
@@ -195,19 +207,6 @@ try
 
     // CSP nonces
     builder.Services.AddCsp(nonceByteAmount: 32);
-
-    // CAS HttpClient retry + timeout
-    var retryPolicy = HttpPolicyExtensions
-        .HandleTransientHttpError()
-        .Or<TimeoutRejectedException>()
-        .WaitAndRetryAsync(3, retryAttempt => TimeSpan.FromSeconds(Math.Pow(2, retryAttempt)));
-
-    var timeoutPolicy = Policy.TimeoutAsync<HttpResponseMessage>(1);
-
-    builder.Services
-        .AddHttpClient("CAS")
-        .AddPolicyHandler(retryPolicy)
-        .AddPolicyHandler(timeoutPolicy);
 
     // HSTS
     builder.Services.AddHsts(options =>
@@ -555,6 +554,100 @@ catch (Exception exception)
 finally
 {
     NLog.LogManager.Shutdown();
+}
+
+/// Register Entra OpenID Connect. Signs into the shared app cookie; OnTokenValidated maps
+/// onpremisessamaccountname → Kerberos claims the rest of CAEI already expects.
+void AddEntraIdAuthentication(AuthenticationBuilder authenticationBuilder, EntraIdSettings settings)
+{
+    authenticationBuilder.AddOpenIdConnect(EntraIdClaimMapper.AuthenticationScheme, options =>
+    {
+        options.Authority = settings.Authority;
+        options.MetadataAddress = settings.MetadataAddress;
+        options.ClientId = settings.ClientId;
+
+        options.ResponseType = OpenIdConnectResponseType.Code;
+        options.UsePkce = true;
+        options.ResponseMode = OpenIdConnectResponseMode.FormPost;
+
+        options.CallbackPath = new PathString(settings.CallbackPath);
+        options.SignedOutCallbackPath = new PathString(settings.SignedOutCallbackPath);
+        options.SignInScheme = CookieAuthenticationDefaults.AuthenticationScheme;
+
+        options.SaveTokens = false;
+        options.GetClaimsFromUserInfoEndpoint = false;
+        options.MapInboundClaims = false;
+
+        options.Scope.Clear();
+        options.Scope.Add("openid");
+        options.Scope.Add("profile");
+        options.Scope.Add("email");
+
+        options.Events = new OpenIdConnectEvents
+        {
+            OnTokenValidated = context =>
+            {
+                var loginId = EntraIdClaimMapper.ResolveLoginId(context.Principal, settings);
+                if (string.IsNullOrWhiteSpace(loginId))
+                {
+                    var received = string.Join(", ", context.Principal?.Claims.Select(c => c.Type) ?? []);
+                    logger.Warn(
+                        "Entra ID login rejected: no Kerberos claim '{0}'. Claims: {1}",
+                        settings.LoginIdClaim,
+                        received);
+                    context.Fail("Entra ID token did not contain a usable campus login id.");
+                    return Task.CompletedTask;
+                }
+
+                var givenName = context.Principal?.FindFirst("given_name")?.Value
+                    ?? context.Principal?.FindFirst(ClaimTypes.GivenName)?.Value;
+                var sessionId = context.Principal?.FindFirst(EntraIdClaimMapper.SessionIdClaimType)?.Value;
+                var loginHint = context.Principal?.FindFirst(EntraIdClaimMapper.LoginHintClaimType)?.Value;
+
+                context.Principal = EntraIdClaimMapper.BuildPrincipal(
+                    loginId,
+                    DateTime.Now,
+                    givenName,
+                    sessionId,
+                    loginHint);
+
+                return Task.CompletedTask;
+            },
+
+            OnRedirectToIdentityProvider = context =>
+            {
+                if (!string.IsNullOrWhiteSpace(settings.DomainHint)
+                    && !string.Equals(context.ProtocolMessage.Prompt, "select_account", StringComparison.Ordinal))
+                {
+                    context.ProtocolMessage.DomainHint = settings.DomainHint;
+                }
+
+                return Task.CompletedTask;
+            },
+
+            OnRedirectToIdentityProviderForSignOut = context =>
+            {
+                if (context.Properties.Items.TryGetValue(EntraIdClaimMapper.LogoutHintPropertyKey, out var logoutHint)
+                    && !string.IsNullOrWhiteSpace(logoutHint))
+                {
+                    context.ProtocolMessage.SetParameter("logout_hint", logoutHint);
+                }
+
+                return Task.CompletedTask;
+            },
+
+            OnRemoteFailure = context =>
+            {
+                logger.Warn(
+                    context.Failure,
+                    "Entra ID remote authentication failure: {0}",
+                    context.Failure?.Message);
+                context.Response.Redirect(context.Request.PathBase + "/Login");
+                context.HandleResponse();
+                return Task.CompletedTask;
+            }
+        };
+    });
 }
 
 /// Try and parse the AWS credentials XML file and store it in the encrypted JSON

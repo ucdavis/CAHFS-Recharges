@@ -19,7 +19,7 @@
         <div class="mb-4 text-center" role="status">
             <span class="status-indicator text-muted">
                 <span class="status-indicator-dot info" aria-hidden="true"></span>
-                You have been signed out of CAEI. The next sign-in will ask for your campus credentials again.
+                You have been signed out of CAEI. Sign in again with your campus account to continue.
             </span>
         </div>
     }
@@ -38,23 +38,32 @@
                             </div>
                             <span class="status-indicator text-muted small">
                                 <span class="status-indicator-dot info" aria-hidden="true"></span>
-                                UC Davis CAS
+                                UC Davis Entra ID
                             </span>
                         </div>
                         <h3 class="h5 caei-data-key">Campus login</h3>
                         <p class="text-muted small mb-3">
                             Use your UC Davis Kerberos account to access CAEI workspaces.
                         </p>
-                        <a asp-page="/Login"
-                           asp-page-handler="Cas"
-                           asp-route-ReturnUrl="@Model.ReturnUrl"
-                           asp-route-SignedOut="@(Model.SignedOut ? "true" : null)"
-                           class="btn btn-primary w-100 caei-data-key mt-auto">
-                            Login with CAS
-                            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
-                                <path fill-rule="evenodd" d="M4 8a.5.5 0 0 1 .5-.5h5.793L8.146 5.354a.5.5 0 1 1 .708-.708l3 3a.5.5 0 0 1 0 .708l-3 3a.5.5 0 0 1-.708-.708L10.293 8.5H4.5A.5.5 0 0 1 4 8z"/>
-                            </svg>
-                        </a>
+                        @if (Model.EntraConfigured)
+                        {
+                            <a asp-page="/Login"
+                               asp-page-handler="Entra"
+                               asp-route-ReturnUrl="@Model.ReturnUrl"
+                               asp-route-SignedOut="@(Model.SignedOut ? "true" : null)"
+                               class="btn btn-primary w-100 caei-data-key mt-auto">
+                                Sign in with UC Davis
+                                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                                    <path fill-rule="evenodd" d="M4 8a.5.5 0 0 1 .5-.5h5.793L8.146 5.354a.5.5 0 1 1 .708-.708l3 3a.5.5 0 0 1 0 .708l-3 3a.5.5 0 0 1-.708-.708L10.293 8.5H4.5A.5.5 0 0 1 4 8z"/>
+                                </svg>
+                            </a>
+                        }
+                        else
+                        {
+                            <p class="text-danger small mb-0 mt-auto" role="alert">
+                                Sign-in is not configured (missing Entra ID TenantId/ClientId). Contact your administrator.
+                            </p>
+                        }
                     </div>
                 </article>
             </div>
@@ -70,7 +79,7 @@
         <div>
             <h2 id="login-help" class="h5 caei-data-key">Before you continue</h2>
             <p class="text-muted small mb-0">
-                You will leave this site briefly to authenticate with UC Davis CAS, then return here.
+                You will leave this site briefly to authenticate with UC Davis (Microsoft Entra ID), then return here.
             </p>
         </div>
     </section>

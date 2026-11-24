@@ -1,26 +1,29 @@
+using CAHFS_Recharges.Authorization;
 using CAHFS_Recharges.Models;
+using CAHFS_Recharges.Models.Options;
 using CAHFS_Recharges.Services;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
+using Microsoft.Extensions.Options;
 
 namespace CAHFS_Recharges.Pages
 {
-    /// Clears the CAEI auth session and workspace cookies, then returns to Login.
-    /// Sets a short-lived marker so the next CAS login uses renew=true (campus SSO cookie
-    /// cannot be cleared from a cross-site iframe; top-level CAS /logout is required for that).
+    /// Clears the CAEI auth session and signs out of Microsoft Entra ID.
     [AllowAnonymous]
     public class LogoutModel : PageModel
     {
-        public const string RequireCasRenewCookieName = "CAEI.RequireCasRenew";
-
         private readonly IIntegrationContextService _integrationContext;
+        private readonly EntraIdSettings _entraIdSettings;
 
-        public LogoutModel(IIntegrationContextService integrationContext)
+        public LogoutModel(
+            IIntegrationContextService integrationContext,
+            IOptions<EntraIdSettings> entraIdOptions)
         {
             _integrationContext = integrationContext;
+            _entraIdSettings = entraIdOptions.Value;
         }
 
         [BindProperty(SupportsGet = true)]
@@ -28,27 +31,27 @@ namespace CAHFS_Recharges.Pages
 
         public async Task<IActionResult> OnGetAsync()
         {
-            await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
-            HttpHelper.ExpireAuthCookie(Response, Request);
+            var loginHint = User.FindFirst(EntraIdClaimMapper.LoginHintClaimType)?.Value;
+            var postLogoutRedirect = HttpHelper.WithPathBase(Request, "/Login?SignedOut=true");
 
             _integrationContext.ClearIntegrationCookie(HttpContext);
             _integrationContext.ClearProductFamilyCookie(HttpContext);
 
-            var cookiePath = HttpHelper.CookiePath(Request);
-            Response.Cookies.Append(
-                RequireCasRenewCookieName,
-                "1",
-                new CookieOptions
-                {
-                    HttpOnly = true,
-                    Secure = Request.IsHttps,
-                    SameSite = SameSiteMode.Lax,
-                    MaxAge = TimeSpan.FromMinutes(15),
-                    IsEssential = true,
-                    Path = cookiePath
-                });
+            await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+            HttpHelper.ExpireAuthCookie(Response, Request);
 
-            return RedirectToPage("/Login", new { SignedOut = true, ReturnUrl = GetSafeReturnUrl() });
+            if (!_entraIdSettings.IsConfigured)
+                return RedirectToPage("/Login", new { SignedOut = true, ReturnUrl = GetSafeReturnUrl() });
+
+            var props = new AuthenticationProperties
+            {
+                RedirectUri = postLogoutRedirect
+            };
+
+            if (!string.IsNullOrWhiteSpace(loginHint))
+                props.Items[EntraIdClaimMapper.LogoutHintPropertyKey] = loginHint;
+
+            return SignOut(props, CookieAuthenticationDefaults.AuthenticationScheme, EntraIdClaimMapper.AuthenticationScheme);
         }
 
         private string GetSafeReturnUrl()

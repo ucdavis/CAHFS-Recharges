@@ -20,7 +20,7 @@ namespace CAHFS_Recharges.Pages
             {
                 case "app":
                     Title = "Not Provisioned for CAEI";
-                    Message = "You signed in with university CAS, but your Kerberos ID is not on the CAEI allowlist.";
+                    Message = "You signed in with your university account, but your Kerberos ID is not on the CAEI allowlist.";
                     Details = "Contact your system administrator to be added to Admins, Operators, or Viewers in the authorization configuration.";
                     break;
 

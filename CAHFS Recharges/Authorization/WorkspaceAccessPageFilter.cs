@@ -17,7 +17,6 @@ namespace CAHFS_Recharges.Authorization
         {
             "/Login",
             "/Logout",
-            "/CasLogin",
             "/Error",
             "/Denied",
             "/AccessDenied",

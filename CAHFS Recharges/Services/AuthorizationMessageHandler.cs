@@ -112,7 +112,42 @@ namespace CAHFS_Recharges.Services
                 return retryResponse;
             }
 
+            // 3) Capture 400/other non-success bodies so ErrorDetail can show AE's real message
+            // (previously only GraphQL "400: Bad Request" was stored — no response body).
+            if (!response.IsSuccessStatusCode)
+            {
+                var body = await SafeReadBodyAsync(response, cancellationToken);
+
+                _trace.SetLastError(new AeHttpTrace
+                {
+                    WhenUtc = DateTime.UtcNow,
+                    Method = requestSnapshot.Method,
+                    Url = requestSnapshot.Url,
+                    RequestHeaders = requestSnapshot.Headers,
+                    RequestBody = TruncateForTrace(requestSnapshot.Body, 64 * 1024),
+                    StatusCode = (int)response.StatusCode,
+                    ResponseHeaders = response.Headers.ToString(),
+                    ResponseBody = body,
+                    Exception = null
+                });
+
+                _log.LogWarning("AE returned {StatusCode}. Body: {Body}", (int)response.StatusCode, body);
+
+                // Re-attach body so StrawberryShake can still read the response
+                if (body != null && response.Content != null)
+                {
+                    var contentType = response.Content.Headers.ContentType?.MediaType ?? "application/json";
+                    response.Content = new StringContent(body, Encoding.UTF8, contentType);
+                }
+            }
+
             return response;
+        }
+
+        private static string? TruncateForTrace(string? s, int maxChars)
+        {
+            if (string.IsNullOrEmpty(s) || s.Length <= maxChars) return s;
+            return s.Substring(0, maxChars) + "…(truncated)";
         }
 
         private static async Task<string?> SafeReadBodyAsync(HttpResponseMessage response, CancellationToken ct)

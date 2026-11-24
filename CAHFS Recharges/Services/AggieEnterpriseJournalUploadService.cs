@@ -383,7 +383,10 @@ namespace CAHFS_Recharges.Services
                 var recordShort12 = recordN.Substring(0, 12);
                 var externalRef25 = $"{batchShort12}-{recordShort12}"; // 25 total
 
-                var udfQty = i.Quantity.HasValue ? Convert.ToDouble(i.Quantity.Value, CultureInfo.InvariantCulture) : (double?)null;
+                // ABS: AE/Glide recon — qty sign must match positive amounts (Joe)
+                var udfQty = i.Quantity.HasValue
+                    ? Math.Abs(Convert.ToDouble(i.Quantity.Value, CultureInfo.InvariantCulture))
+                    : (double?)null;
                 var udfUnitPrice = i.UnitPrice.HasValue ? Convert.ToDouble(i.UnitPrice.Value, CultureInfo.InvariantCulture) : (double?)null;
                 var udfTotal = Convert.ToDouble(i.TotalCharge, CultureInfo.InvariantCulture);
 

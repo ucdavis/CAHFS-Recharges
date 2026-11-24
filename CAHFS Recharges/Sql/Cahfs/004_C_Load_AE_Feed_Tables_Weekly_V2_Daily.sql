@@ -8,7 +8,8 @@
   - Find-or-create one batch per slice; later days reload into same batch
   - Filter / transactionDate = POSTEDDT (Posted date)
   - HISTORY + OPEN (same SELECT logic as validated CAHFS proc)
-  - Returns: SOPTYPE=4 / negative → reverse COA + ABS(amount) (AE NonNegativeFloat)
+  - Returns: SOPTYPE=4 / negative → reverse COA + ABS(amount) + ABS(quantity)
+  - Internals: CUSTCLAS = I only (U = IOC spreadsheet; exclude from AE)
   - AccessionNumber = SOP10106.USERDEF1
 
   Deploy order on gparc:
@@ -464,7 +465,7 @@ WHERE A.InvoiceDate >= ''''' + @dt + ''''' '') AS OQ;';
                 s302.POSTEDDT AS transactionDate,
                 s303.ITEMNMBR AS TestCode,
                 LEFT(s303.ITEMDESC,50) AS TestName,
-                s303.QUANTITY AS quantity,
+                ABS(s303.QUANTITY) AS quantity,
                 s303.UNITPRCE AS unitPrice,
                 ABS(s303.OXTNDPRC) AS totalCharge,
                 @batchID AS batchID,
@@ -509,7 +510,7 @@ WHERE A.InvoiceDate >= ''''' + @dt + ''''' '') AS OQ;';
                 s302.POSTEDDT AS transactionDate,
                 s303.ITEMNMBR AS TestCode,
                 LEFT(s303.ITEMDESC,50) AS TestName,
-                s303.QUANTITY AS quantity,
+                ABS(s303.QUANTITY) AS quantity,
                 s303.UNITPRCE AS unitPrice,
                 ABS(s303.OXTNDPRC) AS totalCharge,
                 @batchID AS batchID,
@@ -549,7 +550,7 @@ WHERE A.InvoiceDate >= ''''' + @dt + ''''' '') AS OQ;';
                 s302.POSTEDDT AS transactionDate,
                 s303.ITEMNMBR AS TestCode,
                 LEFT(s303.ITEMDESC,50) AS TestName,
-                s303.QUANTITY AS quantity,
+                ABS(s303.QUANTITY) AS quantity,
                 s303.UNITPRCE AS unitPrice,
                 ABS(s303.OXTNDPRC) AS totalCharge,
                 @batchID AS batchID,
@@ -568,7 +569,7 @@ WHERE A.InvoiceDate >= ''''' + @dt + ''''' '') AS OQ;';
             LEFT JOIN dbo.SOP10106 udf
                 ON udf.SOPTYPE  = s302.SOPTYPE
                AND udf.SOPNUMBE = s302.SOPNUMBE
-            WHERE c.CUSTCLAS IN ('I','U')
+            WHERE c.CUSTCLAS = 'I'  /* U = IOC spreadsheet only; exclude from AE */
               AND s302.VOIDSTTS = 0
               AND s302.POSTEDDT >= @currentStartDate
               AND s302.POSTEDDT <  DATEADD(DAY,1,@currentEndDate)
@@ -594,7 +595,7 @@ WHERE A.InvoiceDate >= ''''' + @dt + ''''' '') AS OQ;';
                 s302.POSTEDDT AS transactionDate,
                 s303.ITEMNMBR AS TestCode,
                 LEFT(s303.ITEMDESC,50) AS TestName,
-                s303.QUANTITY AS quantity,
+                ABS(s303.QUANTITY) AS quantity,
                 s303.UNITPRCE AS unitPrice,
                 ABS(s303.OXTNDPRC) AS totalCharge,
                 @batchID AS batchID,
@@ -613,7 +614,7 @@ WHERE A.InvoiceDate >= ''''' + @dt + ''''' '') AS OQ;';
             LEFT JOIN dbo.SOP10106 udf
                 ON udf.SOPTYPE  = s302.SOPTYPE
                AND udf.SOPNUMBE = s302.SOPNUMBE
-            WHERE c.CUSTCLAS IN ('I','U')
+            WHERE c.CUSTCLAS = 'I'  /* U = IOC spreadsheet only; exclude from AE */
               AND s302.VOIDSTTS = 0
               AND s302.POSTEDDT >= @currentStartDate
               AND s302.POSTEDDT <  DATEADD(DAY,1,@currentEndDate)
@@ -686,7 +687,7 @@ WHERE A.InvoiceDate >= ''''' + @dt + ''''' '') AS OQ;';
         LEFT JOIN #COA c ON c.DOCNUMBER = i.orginalDocNumber
         JOIN dbo.RM00101 cl ON cl.CUSTNMBR = i.clientID
         WHERE i.batchID = @batchID
-          AND cl.CUSTCLAS IN ('I', 'U');
+          AND cl.CUSTCLAS = 'I';
 
         UPDATE b
         SET b.batchTotal = x.sum_amount,

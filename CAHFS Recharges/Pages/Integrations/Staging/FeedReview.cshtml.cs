@@ -103,7 +103,17 @@ namespace CAHFS_Recharges.Pages.Integrations.Staging
         public async Task<IActionResult> OnPostValidatePendingAsync()
         {
             var updated = await _coaValidator.ValidatePendingItemsAsync(ResolvedIntegration);
-            SetSuccessMessage($"COA validation completed. Rows updated: {updated}");
+
+            // When 0 rows need validation (already Valid), still refresh batch Ready/Needs Review.
+            // Covers split/reload cases where AERequestStatus was cleared but item flags stayed Valid.
+            if (SelectedBatchId.HasValue)
+                await UpdateBatchStatusAsync(SelectedBatchId.Value);
+
+            SetSuccessMessage(updated > 0
+                ? $"COA validation completed. Rows updated: {updated}"
+                : SelectedBatchId.HasValue
+                    ? "No pending COA rows; batch status refreshed from current item validations."
+                    : "COA validation completed. Rows updated: 0");
 
             return RedirectToPage(new
             {

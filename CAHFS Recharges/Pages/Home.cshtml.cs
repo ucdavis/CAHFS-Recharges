@@ -16,7 +16,8 @@ namespace CAHFS_Recharges.Pages
         {
             get
             {
-                var givenName = User.FindFirst(ClaimTypes.GivenName)?.Value;
+                var givenName = User.FindFirst(ClaimTypes.GivenName)?.Value
+                    ?? User.FindFirst("givenName")?.Value;
                 if (!string.IsNullOrWhiteSpace(givenName))
                     return givenName;
 

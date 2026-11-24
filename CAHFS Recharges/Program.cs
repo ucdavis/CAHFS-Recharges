@@ -575,7 +575,8 @@ void AddEntraIdAuthentication(AuthenticationBuilder authenticationBuilder, Entra
         options.SignInScheme = CookieAuthenticationDefaults.AuthenticationScheme;
 
         options.SaveTokens = false;
-        options.GetClaimsFromUserInfoEndpoint = false;
+        // Profile first name often arrives from UserInfo, not the ID token alone.
+        options.GetClaimsFromUserInfoEndpoint = true;
         options.MapInboundClaims = false;
 
         options.Scope.Clear();
@@ -599,8 +600,7 @@ void AddEntraIdAuthentication(AuthenticationBuilder authenticationBuilder, Entra
                     return Task.CompletedTask;
                 }
 
-                var givenName = context.Principal?.FindFirst("given_name")?.Value
-                    ?? context.Principal?.FindFirst(ClaimTypes.GivenName)?.Value;
+                var givenName = EntraIdClaimMapper.ResolveGivenName(context.Principal);
                 var sessionId = context.Principal?.FindFirst(EntraIdClaimMapper.SessionIdClaimType)?.Value;
                 var loginHint = context.Principal?.FindFirst(EntraIdClaimMapper.LoginHintClaimType)?.Value;
 

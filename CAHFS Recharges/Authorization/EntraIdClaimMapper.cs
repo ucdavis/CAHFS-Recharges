@@ -49,6 +49,32 @@ namespace CAHFS_Recharges.Authorization
             return loginId.ToLowerInvariant();
         }
 
+        /// First name for Home/header display. Matches former CAS givenName claim.
+        /// Prefer given_name; fall back to the first word of the Entra name claim.
+        public static string? ResolveGivenName(ClaimsPrincipal? principal)
+        {
+            if (principal == null)
+                return null;
+
+            var given = FirstNonEmptyClaim(principal, "given_name")
+                ?? FirstNonEmptyClaim(principal, ClaimTypes.GivenName)
+                ?? FirstNonEmptyClaim(principal, "givenName");
+            if (!string.IsNullOrWhiteSpace(given))
+                return given.Trim();
+
+            var fullName = FirstNonEmptyClaim(principal, "name")
+                ?? FirstNonEmptyClaim(principal, ClaimTypes.Name);
+            if (string.IsNullOrWhiteSpace(fullName))
+                return null;
+
+            // Do not treat Kerberos/UPN-style values as a display first name.
+            if (fullName.Contains('@', StringComparison.Ordinal) || !fullName.Contains(' ', StringComparison.Ordinal))
+                return null;
+
+            var first = fullName.Trim().Split(' ', 2, StringSplitOptions.RemoveEmptyEntries)[0];
+            return string.IsNullOrWhiteSpace(first) ? null : first;
+        }
+
         public static ClaimsPrincipal BuildPrincipal(
             string loginId,
             DateTime authenticatedAt,

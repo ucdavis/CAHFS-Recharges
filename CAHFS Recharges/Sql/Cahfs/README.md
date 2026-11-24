@@ -20,6 +20,7 @@ Proc: `dbo.C_Load_AE_Feed_Tables_Weekly_V2` (see `004_C_Load_AE_Feed_Tables_Week
 - Internals: **CUSTCLAS = I only** (`U` = IOC spreadsheet; excluded from AE)
 - Accession = `SOP10106.USERDEF1`
 - If `dateSent` is set, slice is skipped (already sent)
+- **Option B:** daily `EXEC` (no `@AsOfDate`) also reloads **yesterday’s** slice if still unsent — catches late posts on slice-end days (e.g. Dec 14 after the Dec 14 1 AM run)
 
 Backfill example:
 
@@ -33,8 +34,9 @@ EXEC dbo.C_Load_AE_Feed_Tables_Weekly_V2 @AsOfDate = '2026-11-29'; -- Nov 29–3
 1. `001_C_AE_Feed_Items_AccessionNumber.sql`
 2. `003_C_AE_Feed_Batch_WeekDates.sql`
 3. `006_C_AE_Feed_Items_SegmentType.sql` (Debit/CreditSegmentType + backfill)
-4. `004_C_Load_AE_Feed_Tables_Weekly_V2_Daily.sql` (CREATE OR ALTER)
-5. `005_SQLAgent_CAEI_CAHFS_AE_Feed_Daily.sql` (SQL Agent job — 1:00 AM local; change job owner from `sa`)
+4. `007_C_AE_Feed_Batch_SentBy.sql` (SentBy; app writes dateSent + SentBy on successful AE send)
+5. `004_C_Load_AE_Feed_Tables_Weekly_V2_Daily.sql` (CREATE OR ALTER)
+6. `005_SQLAgent_CAEI_CAHFS_AE_Feed_Daily.sql` (SQL Agent job — 1:00 AM local; change job owner from `sa`)
 
 `002_…INSERT_block.sql` is superseded by `004` for full daily behavior (kept for reference).
 

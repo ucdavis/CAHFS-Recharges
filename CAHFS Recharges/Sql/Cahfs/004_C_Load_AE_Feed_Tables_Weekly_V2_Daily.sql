@@ -11,11 +11,14 @@
   - Returns: SOPTYPE=4 / negative → reverse COA + ABS(amount) + ABS(quantity)
   - Internals: CUSTCLAS = I only (U = IOC spreadsheet; exclude from AE)
   - AccessionNumber = SOP10106.USERDEF1
+  - Daily driver (@AsOfDate NULL): after this slice, also reload yesterday
+    (picks up late posts on slice-end days; skips if that batch dateSent is set)
 
   Deploy order on gparc:
   1) 001_C_AE_Feed_Items_AccessionNumber.sql
   2) 003_C_AE_Feed_Batch_WeekDates.sql
-  3) This script (CREATE OR ALTER PROCEDURE)
+  3) 006_C_AE_Feed_Items_SegmentType.sql
+  4) This script (CREATE OR ALTER PROCEDURE)
 */
 
 USE [gparc];
@@ -38,9 +41,13 @@ BEGIN
         , @AEJournalReference nvarchar(25)
         , @AEJournalName      nvarchar(100)
         , @batchID            uniqueidentifier
-        , @alreadySent        bit = 0;
+        , @alreadySent        bit = 0
+        /* Only the Agent daily call (@AsOfDate NULL) chains yesterday — not manual backfill */
+        , @runPriorDay        bit = CASE WHEN @AsOfDate IS NULL THEN 1 ELSE 0 END
+        , @priorDay           date;
 
     SET @today = ISNULL(@AsOfDate, CAST(GETDATE() AS date));
+    SET @priorDay = DATEADD(DAY, -1, @today);
     SET @monthStart = DATEFROMPARTS(YEAR(@today), MONTH(@today), 1);
     SET @monthEnd   = EOMONTH(@today);
     SET @dom        = DAY(@today);
@@ -365,7 +372,9 @@ WHERE A.InvoiceDate >= ''''' + @dt + ''''' '') AS OQ;';
 
     IF @alreadySent = 1
     BEGIN
-        /* Slice already sent to AE — do not reload */
+        /* Slice already sent to AE — do not reload; still try yesterday on daily run */
+        IF @runPriorDay = 1
+            EXEC dbo.C_Load_AE_Feed_Tables_Weekly_V2 @AsOfDate = @priorDay;
         RETURN;
     END;
 
@@ -740,5 +749,9 @@ WHERE A.InvoiceDate >= ''''' + @dt + ''''' '') AS OQ;';
 
         THROW;
     END CATCH;
+
+    /* Option B: daily run also reloads yesterday's slice if still unsent */
+    IF @runPriorDay = 1
+        EXEC dbo.C_Load_AE_Feed_Tables_Weekly_V2 @AsOfDate = @priorDay;
 END;
 GO

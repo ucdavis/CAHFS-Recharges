@@ -143,7 +143,10 @@ namespace CAHFS_Recharges.Pages.Integrations.Staging
                 return RedirectToThis();
             }
 
-            var result = await _upload.SendBatchAsync(SelectedBatchId.Value, ResolvedIntegration);
+            var result = await _upload.SendBatchAsync(
+                SelectedBatchId.Value,
+                ResolvedIntegration,
+                User.Identity?.Name);
             if (result.Success)
             {
                 SetSuccessMessage(result.Message);

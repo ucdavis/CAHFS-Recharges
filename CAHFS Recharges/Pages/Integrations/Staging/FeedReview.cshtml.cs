@@ -637,7 +637,7 @@ namespace CAHFS_Recharges.Pages.Integrations.Staging
             if (hasCoaIssue)
             {
                 await _dbResolver.ExecuteSqlAsync(ResolvedIntegration,
-                    $"UPDATE C_AE_Feed_Batch SET AERequestStatus = {"Needs Review"} WHERE batchID = {batchId}");
+                    $"UPDATE C_AE_Feed_Batch SET AERequestStatus = {"Needs Review"} WHERE batchID = {batchId} AND dateSent IS NULL AND AEConsumerRequestID IS NULL");
                 return;
             }
 
@@ -649,7 +649,7 @@ namespace CAHFS_Recharges.Pages.Integrations.Staging
             if (!hasPending)
             {
                 await _dbResolver.ExecuteSqlAsync(ResolvedIntegration,
-                    $"UPDATE C_AE_Feed_Batch SET AERequestStatus = {"Ready"} WHERE batchID = {batchId}");
+                    $"UPDATE C_AE_Feed_Batch SET AERequestStatus = {"Ready"} WHERE batchID = {batchId} AND dateSent IS NULL AND AEConsumerRequestID IS NULL");
             }
         }
     }

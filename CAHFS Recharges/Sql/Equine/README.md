@@ -16,14 +16,16 @@ Same slice rules as CAHFS: **1–7, 8–14, 15–21, 22–28, 29–EOM**.
 | Returns | SOPTYPE=4 / negative → reverse COA + positive `ABS(amount)` + `ABS(quantity)` |
 | Internals | CUSTCLAS = **I** only (`U` = IOC; excluded) |
 | Accession | `SOP10106.USERDEF1` |
+| Prior-day reload | Daily `EXEC` (no `@AsOfDate`) also reloads **yesterday’s** unsent slice (late posts on slice-end days) |
 
 ## Deploy order on `gpare`
 
 1. `001_C_AE_Feed_Items_AccessionNumber.sql`
 2. `003_C_AE_Feed_Batch_WeekDates.sql`
 3. `006_C_AE_Feed_Items_SegmentType.sql` (Debit/CreditSegmentType + backfill)
-4. `004_C_Load_AE_Feed_Tables_Weekly_V2_Daily.sql`
-5. `005_SQLAgent_CAEI_Equine_AE_Feed_Daily.sql` (SQL Agent job — 1:15 AM local; change job owner from `sa`)
+4. `007_C_AE_Feed_Batch_SentBy.sql` (SentBy; app writes dateSent + SentBy on successful AE send)
+5. `004_C_Load_AE_Feed_Tables_Weekly_V2_Daily.sql`
+6. `005_SQLAgent_CAEI_Equine_AE_Feed_Daily.sql` (SQL Agent job — 1:15 AM local; change job owner from `sa`)
 
 `002_…INSERT_block.sql` is superseded by `004` for full daily behavior.
 

@@ -140,7 +140,7 @@ namespace CAHFS_Recharges.Services
 
         // Send to AE (Gatekeep + Build + glJournalRequest mutation)
 
-        public async Task<SendResult> SendBatchAsync(Guid batchId, IntegrationType integration, CancellationToken ct = default)
+        public async Task<SendResult> SendBatchAsync(Guid batchId, IntegrationType integration, string? sentBy = null, CancellationToken ct = default)
         {
             ct.ThrowIfCancellationRequested();
 
@@ -210,6 +210,19 @@ namespace CAHFS_Recharges.Services
 
                 if (data.ValidationResults != null && data.ValidationResults.Valid == false)
                     batch.AERequestStatus = "Error";
+                else if (batch.AEConsumerRequestID.GetValueOrDefault() != Guid.Empty)
+                {
+                    if (batch.DateSent == null)
+                    {
+                        var pacific = TimeZoneInfo.FindSystemTimeZoneById("Pacific Standard Time");
+                        batch.DateSent = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, pacific);
+                    }
+                    if (string.IsNullOrWhiteSpace(batch.SentBy) && !string.IsNullOrWhiteSpace(sentBy))
+                    {
+                        var name = sentBy.Trim();
+                        batch.SentBy = name.Length <= 128 ? name : name.Substring(0, 128);
+                    }
+                }
 
                 await _dbResolver.SaveChangesAsync(integration, ct);
 

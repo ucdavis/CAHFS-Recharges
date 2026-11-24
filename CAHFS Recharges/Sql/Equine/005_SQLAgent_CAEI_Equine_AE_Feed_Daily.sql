@@ -4,7 +4,7 @@
   Prerequisite: dbo.C_Load_AE_Feed_Tables_Weekly_V2 deployed (004_...Daily.sql)
 
   Schedule: Daily 1:15 AM Pacific (staggered after CAHFS 1:00 AM)
-  Step:     EXEC dbo.C_Load_AE_Feed_Tables_Weekly_V2;  -- current month-slice only
+  Step:     EXEC dbo.C_Load_AE_Feed_Tables_Weekly_V2;  -- today + yesterday unsent slice (proc Option B)
 
   Run this script while connected to the gpare SQL instance.
   Review job owner / notify operators before enabling in Prod.

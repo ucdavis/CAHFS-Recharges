@@ -46,7 +46,9 @@ namespace CAHFS_Recharges.Services
                 {
                     b.AERequestStatus,
                     b.WeekEndDate,
-                    b.AETransactionDate
+                    b.AETransactionDate,
+                    b.DateSent,
+                    b.AEConsumerRequestID
                 })
                 .FirstOrDefaultAsync(ct);
 
@@ -59,6 +61,15 @@ namespace CAHFS_Recharges.Services
             var weekInProgress = AeBatchSendWindow.IsWeekInProgress(weekEnd, today);
 
             var summary = await BuildSummaryAsync(batchId, batchStatus, weekEnd, weekInProgress, integration, ct);
+
+            if (batch.AEConsumerRequestID != null || batch.DateSent != null)
+            {
+                return new GateResult(
+                    false,
+                    "Blocked: This batch was already submitted to Aggie Enterprise.",
+                    summary
+                );
+            }
 
             // Rule 1: Batch must be Ready
             if (!string.Equals(batchStatus, "Ready", StringComparison.OrdinalIgnoreCase))

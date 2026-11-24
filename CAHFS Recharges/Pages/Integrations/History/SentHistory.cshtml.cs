@@ -187,13 +187,14 @@ namespace CAHFS_Recharges.Pages.Integrations.History
                 JournalName = b.AEJournalName,
                 JournalDescription = b.AEJournalDescription,
                 Period = b.AETransactionDate?.ToString("MMM yyyy"),
+                AccountingDate = b.AETransactionDate,
                 BatchTotal = b.BatchTotal,
                 SentAt = b.DateSent,
                 RequestId = b.AEConsumerRequestID,
                 Status = MapDbStatusToDisplayStatus(b.AERequestStatus),
                 ItemCount = itemCountDict.GetValueOrDefault(b.BatchID, 0),
                 ErrorDetail = b.ErrorDetail,
-                SentBy = null // Database doesn't have SentBy field yet
+                SentBy = b.SentBy
             }).ToList();
 
             TotalCount = SentBatches.Count;
@@ -596,6 +597,7 @@ Error: {batch.ErrorDetail ?? "(none)"}
         public string? JournalName { get; set; }
         public string? JournalDescription { get; set; }
         public string? Period { get; set; }
+        public DateTime? AccountingDate { get; set; }
         public decimal? BatchTotal { get; set; }
         public DateTime? SentAt { get; set; }
         public Guid? RequestId { get; set; }

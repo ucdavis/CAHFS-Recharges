@@ -14,10 +14,21 @@
     var invalidItems = Model.InvalidItemsCount;
     var readyToSend = Model.Batches?.Count(b => b.AERequestStatus == "Ready") ?? 0;
     var sentBatches = Model.Batches?.Count(b =>
-        b.AERequestStatus != null && (
-            b.AERequestStatus.Equals("Validated", StringComparison.OrdinalIgnoreCase) ||
-            b.AERequestStatus.Equals("SUCCESS", StringComparison.OrdinalIgnoreCase) ||
-            b.AERequestStatus.Equals("Sent", StringComparison.OrdinalIgnoreCase))) ?? 0;
+        b.AEConsumerRequestID != null ||
+        b.DateSent != null ||
+        IsSubmittedStatus(b.AERequestStatus)) ?? 0;
+
+    static bool IsSubmittedStatus(string? status)
+    {
+        if (string.IsNullOrWhiteSpace(status))
+            return false;
+        return status.Trim().ToUpperInvariant() switch
+        {
+            "PENDING" or "SENT" or "SUBMITTED" or "PROCESSING" or "INPROCESS"
+                or "COMPLETE" or "COMPLETED" or "SUCCESS" or "VALIDATED" or "PROCESSED" => true,
+            _ => false
+        };
+    }
     
     // Get selected batch info
     var selectedBatch = Model.SelectedBatchId.HasValue 

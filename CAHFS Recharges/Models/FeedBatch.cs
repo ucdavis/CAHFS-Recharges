@@ -12,6 +12,11 @@ namespace CAHFS_Recharges.Models
         public Guid BatchID { get; set; }
 
         public DateTime? DateSent { get; set; }
+
+        [Column("SentBy")]
+        [StringLength(128)]
+        public string? SentBy { get; set; }
+
         public string? PickupSentFlag { get; set; }
         public string? AEConsumerReferenceID { get; set; }
         public string? AEConsumnerNotes { get; set; }

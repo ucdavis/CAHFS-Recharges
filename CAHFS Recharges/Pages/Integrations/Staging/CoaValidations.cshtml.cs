@@ -281,7 +281,23 @@ namespace CAHFS_Recharges.Pages.Integrations.Staging
                 // Update batch status if all included items are now valid
                 await UpdateBatchStatusAsync(item.BatchID);
 
-                SetSuccessMessage($"COA corrected successfully for item.");
+                var remaining = await feedItems.CountAsync(i =>
+                    i.BatchID == item.BatchID &&
+                    !i.DoNotInclude &&
+                    ((i.DebitStringValid ?? "") != "Valid" || (i.CreditStringValid ?? "") != "Valid"));
+
+                var itemStillInvalid =
+                    (item.DebitStringValid ?? "").Trim() != "Valid" ||
+                    (item.CreditStringValid ?? "").Trim() != "Valid";
+
+                if (itemStillInvalid)
+                    SetSuccessMessage("COA saved. This item still needs a correction.");
+                else if (remaining == 0)
+                    SetSuccessMessage("COA saved. No items in this batch still need a correction.");
+                else if (remaining == 1)
+                    SetSuccessMessage("COA saved. 1 item still needs a correction in this batch.");
+                else
+                    SetSuccessMessage($"COA saved. {remaining} items still need a correction in this batch.");
 
                 if (ResolvedIntegration == IntegrationType.CAHFS)
                 {
@@ -299,11 +315,8 @@ namespace CAHFS_Recharges.Pages.Integrations.Staging
                         SetInfoMessage(msg);
                 }
 
-                // Move to next item if available, otherwise stay
-                if (HasNext)
-                {
-                    return RedirectToPage(new { Integration, SelectedBatchId, CurrentItemIndex = CurrentItemIndex + 1 });
-                }
+                // Stay on this index. The saved line leaves the list, so the next remaining line moves into this position.
+                return RedirectToPage(new { Integration, SelectedBatchId, CurrentItemIndex });
             }
             else
             {
@@ -568,7 +581,7 @@ namespace CAHFS_Recharges.Pages.Integrations.Staging
             if (hasCoaIssue)
             {
                 await _dbResolver.ExecuteSqlAsync(ResolvedIntegration,
-                    $"UPDATE C_AE_Feed_Batch SET AERequestStatus = {"Needs Review"} WHERE batchID = {batchId}");
+                    $"UPDATE C_AE_Feed_Batch SET AERequestStatus = {"Needs Review"} WHERE batchID = {batchId} AND dateSent IS NULL AND AEConsumerRequestID IS NULL");
                 return;
             }
 
@@ -580,7 +593,7 @@ namespace CAHFS_Recharges.Pages.Integrations.Staging
             if (!hasPending)
             {
                 await _dbResolver.ExecuteSqlAsync(ResolvedIntegration,
-                    $"UPDATE C_AE_Feed_Batch SET AERequestStatus = {"Ready"} WHERE batchID = {batchId}");
+                    $"UPDATE C_AE_Feed_Batch SET AERequestStatus = {"Ready"} WHERE batchID = {batchId} AND dateSent IS NULL AND AEConsumerRequestID IS NULL");
             }
         }
     }

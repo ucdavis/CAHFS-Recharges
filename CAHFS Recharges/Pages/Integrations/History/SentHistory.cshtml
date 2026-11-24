@@ -351,7 +351,7 @@
                                     <td class="caei-data-key" style="padding: 0.75rem 1rem;"><a href="@expandHref" class="caei-row-link" aria-label="View batch @(batch.BatchId.ToString().Substring(0, 8)) details">@batch.BatchId.ToString().Substring(0, 8)...</a></td>
                                     <td style="padding: 0.75rem 1rem; color: #374151;"><a href="@expandHref" class="caei-row-link" aria-label="View batch details">@batch.SentAt?.ToString("yyyy-MM-dd")</a></td>
                                     <td style="padding: 0.75rem 1rem; color: #374151;"><a href="@expandHref" class="caei-row-link" aria-label="View batch details">@batch.JournalName</a></td>
-                                    <td style="padding: 0.75rem 1rem; color: #374151;"><a href="@expandHref" class="caei-row-link" aria-label="View batch details">@(batch.SentAt?.ToString("yyyy-MM-dd") ?? "-")</a></td>
+                                    <td style="padding: 0.75rem 1rem; color: #374151;"><a href="@expandHref" class="caei-row-link" aria-label="View batch details">@(batch.AccountingDate?.ToString("yyyy-MM-dd") ?? "-")</a></td>
                                     <td style="padding: 0.75rem 1rem; color: #374151;"><a href="@expandHref" class="caei-row-link" aria-label="View batch details">@(batch.Period ?? "-")</a></td>
                                     <td style="padding: 0.75rem 1rem; color: #374151; text-align: right;"><a href="@expandHref" class="caei-row-link" aria-label="View batch details">@batch.BatchTotal?.ToString("C")</a></td>
                                     <td style="padding: 0.75rem 1rem; color: #374151;"><a href="@expandHref" class="caei-row-link" aria-label="View batch details">@batch.ItemCount</a></td>

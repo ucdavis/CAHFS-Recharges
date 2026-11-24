@@ -314,7 +314,7 @@ namespace CAHFS_Recharges.Services
                 if (hasCoaIssue)
                 {
                     await _dbResolver.ExecuteSqlAsync(integration,
-                        $"UPDATE C_AE_Feed_Batch SET AERequestStatus = {"Needs Review"} WHERE batchID = {batchId}", ct);
+                        $"UPDATE C_AE_Feed_Batch SET AERequestStatus = {"Needs Review"} WHERE batchID = {batchId} AND dateSent IS NULL AND AEConsumerRequestID IS NULL", ct);
                     continue;
                 }
 
@@ -326,7 +326,7 @@ namespace CAHFS_Recharges.Services
                 if (!hasPending)
                 {
                     await _dbResolver.ExecuteSqlAsync(integration,
-                        $"UPDATE C_AE_Feed_Batch SET AERequestStatus = {"Ready"} WHERE batchID = {batchId}", ct);
+                        $"UPDATE C_AE_Feed_Batch SET AERequestStatus = {"Ready"} WHERE batchID = {batchId} AND dateSent IS NULL AND AEConsumerRequestID IS NULL", ct);
                 }
             }
         }
@@ -348,7 +348,7 @@ namespace CAHFS_Recharges.Services
                 if (hasCoaIssue)
                 {
                     await _db.Database.ExecuteSqlInterpolatedAsync(
-                        $"UPDATE C_AE_Feed_Batch SET AERequestStatus = {"Needs Review"} WHERE batchID = {batchId}", ct);
+                        $"UPDATE C_AE_Feed_Batch SET AERequestStatus = {"Needs Review"} WHERE batchID = {batchId} AND dateSent IS NULL AND AEConsumerRequestID IS NULL", ct);
                     continue;
                 }
 
@@ -360,7 +360,7 @@ namespace CAHFS_Recharges.Services
                 if (!hasPending)
                 {
                     await _db.Database.ExecuteSqlInterpolatedAsync(
-                        $"UPDATE C_AE_Feed_Batch SET AERequestStatus = {"Ready"} WHERE batchID = {batchId}", ct);
+                        $"UPDATE C_AE_Feed_Batch SET AERequestStatus = {"Ready"} WHERE batchID = {batchId} AND dateSent IS NULL AND AEConsumerRequestID IS NULL", ct);
                 }
             }
         }

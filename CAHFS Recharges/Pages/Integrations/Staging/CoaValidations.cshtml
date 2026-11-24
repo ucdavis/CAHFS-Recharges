@@ -159,8 +159,8 @@ else
                         </button>
                     }
                     <div class="text-center">
-                        <div class="text-muted small">Item</div>
-                        <div class="fw-semibold">@(Model.CurrentItemIndex + 1) of @Model.TotalItemsInBatch</div>
+                        <div class="text-muted small">Remaining</div>
+                        <div class="fw-semibold">@(Model.CurrentItemIndex + 1) of @Model.TotalItemsInBatch remaining</div>
                     </div>
                     @if (Model.HasNext)
                     {

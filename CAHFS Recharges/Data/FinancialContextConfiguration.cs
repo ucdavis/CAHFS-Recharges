@@ -15,6 +15,7 @@ namespace CAHFS_Recharges.Data
                 entity.HasKey(e => e.BatchID).HasName("PK_C_AE_FEED_HEADER");
                 entity.Property(e => e.BatchID).HasColumnName("batchID").IsRequired();
                 entity.Property(e => e.DateSent).HasColumnName("dateSent").HasColumnType("datetime");
+                entity.Property(e => e.SentBy).HasColumnName("SentBy").HasMaxLength(128);
                 entity.Property(e => e.PickupSentFlag).HasColumnName("pickupSentFlag").HasColumnType("char(1)").IsRequired();
                 entity.Property(e => e.AEConsumerReferenceID).HasColumnName("AEConsumerReferenceID").HasMaxLength(80).IsRequired();
                 entity.Property(e => e.AEConsumnerNotes).HasColumnName("AEConsumnerNotes").HasMaxLength(240).IsRequired();

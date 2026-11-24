@@ -109,36 +109,46 @@ namespace CAHFS_Recharges.Services
                     _log.LogWarning("AE retry returned {StatusCode}. Body: {Body}", (int)retryResponse.StatusCode, retryBody);
                 }
 
-                return retryResponse;
+                // GraphQL gateways often return HTTP 200 with errors in JSON — always keep last body.
+                return await CaptureLastExchangeAsync(requestSnapshot, retryResponse, cancellationToken);
             }
 
-            // 3) Capture 400/other non-success bodies so ErrorDetail can show AE's real message
-            // (previously only GraphQL "400: Bad Request" was stored — no response body).
-            if (!response.IsSuccessStatusCode)
+            // 3) Always capture last AE HTTP exchange (truncated).
+            // GraphQL may return HTTP 200 with { "errors":[{ "message":"400: Bad Request" }] }
+            // — that never hit IsSuccessStatusCode=false, so ErrorDetail only showed the short message.
+            return await CaptureLastExchangeAsync(requestSnapshot, response, cancellationToken);
+        }
+
+        private async Task<HttpResponseMessage> CaptureLastExchangeAsync(
+            RequestSnapshot requestSnapshot,
+            HttpResponseMessage response,
+            CancellationToken cancellationToken)
+        {
+            var body = await SafeReadBodyAsync(response, cancellationToken);
+
+            _trace.SetLastError(new AeHttpTrace
             {
-                var body = await SafeReadBodyAsync(response, cancellationToken);
+                WhenUtc = DateTime.UtcNow,
+                Method = requestSnapshot.Method,
+                Url = requestSnapshot.Url,
+                RequestHeaders = requestSnapshot.Headers,
+                RequestBody = TruncateForTrace(requestSnapshot.Body, 64 * 1024),
+                StatusCode = (int)response.StatusCode,
+                ResponseHeaders = response.Headers.ToString(),
+                ResponseBody = TruncateForTrace(body, 64 * 1024),
+                Exception = null
+            });
 
-                _trace.SetLastError(new AeHttpTrace
-                {
-                    WhenUtc = DateTime.UtcNow,
-                    Method = requestSnapshot.Method,
-                    Url = requestSnapshot.Url,
-                    RequestHeaders = requestSnapshot.Headers,
-                    RequestBody = TruncateForTrace(requestSnapshot.Body, 64 * 1024),
-                    StatusCode = (int)response.StatusCode,
-                    ResponseHeaders = response.Headers.ToString(),
-                    ResponseBody = body,
-                    Exception = null
-                });
-
+            if (!response.IsSuccessStatusCode)
                 _log.LogWarning("AE returned {StatusCode}. Body: {Body}", (int)response.StatusCode, body);
+            else if (!string.IsNullOrEmpty(body) && body.Contains("\"errors\"", StringComparison.Ordinal))
+                _log.LogWarning("AE HTTP {StatusCode} response contains GraphQL errors. Body: {Body}", (int)response.StatusCode, TruncateForTrace(body, 8 * 1024));
 
-                // Re-attach body so StrawberryShake can still read the response
-                if (body != null && response.Content != null)
-                {
-                    var contentType = response.Content.Headers.ContentType?.MediaType ?? "application/json";
-                    response.Content = new StringContent(body, Encoding.UTF8, contentType);
-                }
+            // Re-attach body so StrawberryShake can still read the response
+            if (body != null)
+            {
+                var contentType = response.Content?.Headers.ContentType?.MediaType ?? "application/json";
+                response.Content = new StringContent(body, Encoding.UTF8, contentType);
             }
 
             return response;

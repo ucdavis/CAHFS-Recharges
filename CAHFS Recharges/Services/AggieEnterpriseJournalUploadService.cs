@@ -181,16 +181,12 @@ namespace CAHFS_Recharges.Services
                 var data = op.Data?.GlJournalRequest;
                 if (data == null)
                 {
-                    // pull last HTTP trace (403 body etc)
+                    // Prefer full HTTP exchange (status + body). GraphQL "400: Bad Request" alone is not enough.
                     var last = _trace.GetLastError();
                     var httpDetail = last == null ? null : last.ToMultilineText();
 
                     batch.AERequestStatus = "Error";
-                    batch.ErrorDetail =
-                        !string.IsNullOrWhiteSpace(httpDetail) ? httpDetail :
-                        string.IsNullOrWhiteSpace(gqlErrorsText)
-                            ? "AE returned no data."
-                            : $"AE returned no data. GraphQL: {gqlErrorsText}";
+                    batch.ErrorDetail = BuildNoDataErrorDetail(httpDetail, gqlErrorsText);
 
                     await _dbResolver.SaveChangesAsync(integration, ct);
                     return new SendResult(false, batch.ErrorDetail ?? "AE returned no data.", null);
@@ -630,7 +626,38 @@ namespace CAHFS_Recharges.Services
         private static string? JoinGraphQlErrors(IReadOnlyList<StrawberryShake.IClientError>? errors)
         {
             if (errors == null || errors.Count == 0) return null;
-            return string.Join(" | ", errors.Select(e => e.Message).Where(m => !string.IsNullOrWhiteSpace(m)));
+
+            return string.Join(" || ", errors.Select(FormatClientError).Where(s => !string.IsNullOrWhiteSpace(s)));
+        }
+
+        private static string FormatClientError(StrawberryShake.IClientError e)
+        {
+            var parts = new List<string>();
+            if (!string.IsNullOrWhiteSpace(e.Message))
+                parts.Add(e.Message!);
+            if (!string.IsNullOrWhiteSpace(e.Code))
+                parts.Add($"code={e.Code}");
+            if (e.Path is { Count: > 0 })
+                parts.Add($"path={string.Join('.', e.Path)}");
+            if (e.Exception != null)
+                parts.Add($"ex={e.Exception.GetType().Name}: {e.Exception.Message}");
+            if (e.Extensions is { Count: > 0 })
+            {
+                foreach (var kv in e.Extensions)
+                    parts.Add($"ext.{kv.Key}={kv.Value}");
+            }
+            return string.Join("; ", parts);
+        }
+
+        private static string BuildNoDataErrorDetail(string? httpDetail, string? gqlErrorsText)
+        {
+            if (!string.IsNullOrWhiteSpace(httpDetail) && !string.IsNullOrWhiteSpace(gqlErrorsText))
+                return $"AE returned no data.\nGraphQL: {gqlErrorsText}\n\n{httpDetail}";
+            if (!string.IsNullOrWhiteSpace(httpDetail))
+                return httpDetail!;
+            if (!string.IsNullOrWhiteSpace(gqlErrorsText))
+                return $"AE returned no data. GraphQL: {gqlErrorsText}";
+            return "AE returned no data.";
         }
 
         public sealed record PreviewResult(int ItemCount, int JournalLineCount, decimal DebitTotal, decimal CreditTotal, bool IsBalanced);

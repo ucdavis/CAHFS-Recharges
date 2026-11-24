@@ -402,10 +402,12 @@ namespace CAHFS_Recharges.Services
                 var desc = BuildLineDescription(i, integration); // max 100
 
 
-                var debitIsPpm = IsPpm(i.DebitChartString);
-                var creditIsPpm = IsPpm(i.CreditChartString);
+                // Prefer persisted type from load/validate; do not re-guess SP/CP-only.
+                var debitIsPpm = CoaSegmentClassifier.IsPpm(
+                    CoaSegmentClassifier.Resolve(i.DebitSegmentType, i.DebitChartString));
+                var creditIsPpm = CoaSegmentClassifier.IsPpm(
+                    CoaSegmentClassifier.Resolve(i.CreditSegmentType, i.CreditChartString));
 
-                
                 yield return new GlJournalLineInput
                 {
                     DebitAmount = amount.ToString("F2", CultureInfo.InvariantCulture),
@@ -467,14 +469,7 @@ namespace CAHFS_Recharges.Services
             }
         }
 
-        // Segment Helpers
-        private static bool IsPpm(string? raw)
-        {
-            if (string.IsNullOrWhiteSpace(raw)) return false;
-            raw = raw.Trim();
-            return raw.StartsWith("SP", StringComparison.OrdinalIgnoreCase)
-                || raw.StartsWith("CP", StringComparison.OrdinalIgnoreCase);
-        }
+        // Segment Helpers (type comes from DebitSegmentType/CreditSegmentType via CoaSegmentClassifier)
 
         private static string? ToGl11(string? raw)
         {

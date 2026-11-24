@@ -65,7 +65,7 @@ namespace CAHFS_Recharges.Services
         {
             int updated = 0;
 
-            var cache = new ConcurrentDictionary<string, (bool IsValid, string? Error)>(StringComparer.OrdinalIgnoreCase);
+            var cache = new ConcurrentDictionary<string, (bool IsValid, string? Error, string? SegmentType)>(StringComparer.OrdinalIgnoreCase);
 
             var affectedBatches = new HashSet<Guid>();
 
@@ -99,7 +99,7 @@ namespace CAHFS_Recharges.Services
 
                 using var throttler = new SemaphoreSlim(maxParallelCalls);
 
-                var results = new ConcurrentDictionary<(Guid RecordId, string Side), (bool IsValid, string? Error)>();
+                var results = new ConcurrentDictionary<(Guid RecordId, string Side), (bool IsValid, string? Error, string? SegmentType)>();
 
                 var tasks = work.Select(async w =>
                 {
@@ -111,7 +111,7 @@ namespace CAHFS_Recharges.Services
                     }
                     catch (Exception ex)
                     {
-                        results[(w.RecordId, w.Side)] = (false, $"AE API error: {ex.Message}");
+                        results[(w.RecordId, w.Side)] = (false, $"AE API error: {ex.Message}", CoaSegmentClassifier.Classify(w.Coa));
                     }
                     finally
                     {
@@ -127,6 +127,7 @@ namespace CAHFS_Recharges.Services
                     {
                         item.DebitStringValid = dr.IsValid ? "Valid" : "Invalid";
                         item.DebitValidationError = dr.IsValid ? null : (dr.Error ?? "Invalid");
+                        item.DebitSegmentType = dr.SegmentType ?? CoaSegmentClassifier.Classify(item.DebitChartString);
 
                         if (!dr.IsValid)
                         {
@@ -139,6 +140,7 @@ namespace CAHFS_Recharges.Services
                     {
                         item.CreditStringValid = cr.IsValid ? "Valid" : "Invalid";
                         item.CreditValidationError = cr.IsValid ? null : (cr.Error ?? "Invalid");
+                        item.CreditSegmentType = cr.SegmentType ?? CoaSegmentClassifier.Classify(item.CreditChartString);
 
                         if (!cr.IsValid)
                         {
@@ -164,7 +166,7 @@ namespace CAHFS_Recharges.Services
             Func<HashSet<Guid>, Task> updateBatchStatus)
         {
             int updated = 0;
-            var cache = new ConcurrentDictionary<string, (bool IsValid, string? Error)>(StringComparer.OrdinalIgnoreCase);
+            var cache = new ConcurrentDictionary<string, (bool IsValid, string? Error, string? SegmentType)>(StringComparer.OrdinalIgnoreCase);
             var affectedBatches = new HashSet<Guid>();
 
             while (true)
@@ -187,7 +189,7 @@ namespace CAHFS_Recharges.Services
                 }
 
                 using var throttler = new SemaphoreSlim(maxParallelCalls);
-                var results = new ConcurrentDictionary<(Guid RecordId, string Side), (bool IsValid, string? Error)>();
+                var results = new ConcurrentDictionary<(Guid RecordId, string Side), (bool IsValid, string? Error, string? SegmentType)>();
 
                 var tasks = work.Select(async w =>
                 {
@@ -199,7 +201,7 @@ namespace CAHFS_Recharges.Services
                     }
                     catch (Exception ex)
                     {
-                        results[(w.RecordId, w.Side)] = (false, $"AE API error: {ex.Message}");
+                        results[(w.RecordId, w.Side)] = (false, $"AE API error: {ex.Message}", CoaSegmentClassifier.Classify(w.Coa));
                     }
                     finally
                     {
@@ -215,6 +217,7 @@ namespace CAHFS_Recharges.Services
                     {
                         item.DebitStringValid = dr.IsValid ? "Valid" : "Invalid";
                         item.DebitValidationError = dr.IsValid ? null : (dr.Error ?? "Invalid");
+                        item.DebitSegmentType = dr.SegmentType ?? CoaSegmentClassifier.Classify(item.DebitChartString);
                         if (!dr.IsValid)
                             _log.LogWarning("Invalid COA | RecordID={RecordID} | Side=Debit | COA={COA} | Err={Err}",
                                 item.RecordID, item.DebitChartString, item.DebitValidationError ?? "-");
@@ -223,6 +226,7 @@ namespace CAHFS_Recharges.Services
                     {
                         item.CreditStringValid = cr.IsValid ? "Valid" : "Invalid";
                         item.CreditValidationError = cr.IsValid ? null : (cr.Error ?? "Invalid");
+                        item.CreditSegmentType = cr.SegmentType ?? CoaSegmentClassifier.Classify(item.CreditChartString);
                         if (!cr.IsValid)
                             _log.LogWarning("Invalid COA | RecordID={RecordID} | Side=Credit | COA={COA} | Err={Err}",
                                 item.RecordID, item.CreditChartString, item.CreditValidationError ?? "-");
@@ -236,18 +240,19 @@ namespace CAHFS_Recharges.Services
             return updated;
         }
 
-        private async Task<(bool IsValid, string? Error)> ValidateCoaAsync(
+        private async Task<(bool IsValid, string? Error, string? SegmentType)> ValidateCoaAsync(
             string? coa,
-            ConcurrentDictionary<string, (bool IsValid, string? Error)> cache,
+            ConcurrentDictionary<string, (bool IsValid, string? Error, string? SegmentType)> cache,
             CancellationToken ct)
         {
             if (string.IsNullOrWhiteSpace(coa))
-                return (false, "COA is null/empty");
+                return (false, "COA is null/empty", null);
 
             coa = coa.Trim();
+            var classified = CoaSegmentClassifier.Classify(coa);
 
             if (Whitelist.Contains(coa))
-                return (true, null);
+                return (true, null, CoaSegmentClassifier.Gl);
 
             if (cache.TryGetValue(coa, out var cached))
                 return cached;
@@ -265,25 +270,29 @@ namespace CAHFS_Recharges.Services
                 if (resp.Errors?.Any() == true)
                 {
                     var msg = string.Join(" | ", resp.Errors.Select(e => e.Message));
-                    cache[coa] = (false, msg);
-                    return (false, msg);
+                    cache[coa] = (false, msg, classified);
+                    return (false, msg, classified);
                 }
 
-                var vr = resp.Data?.ErpValidateChartstring?.ValidationResponse;
+                var data = resp.Data?.ErpValidateChartstring;
+                var vr = data?.ValidationResponse;
                 var valid = vr?.Valid ?? false;
 
                 var err = (vr?.ErrorMessages is { Count: > 0 })
                     ? string.Join(" | ", vr.ErrorMessages)
                     : null;
 
-                cache[coa] = (valid, err);
-                return (valid, err);
+                var segmentType = CoaSegmentClassifier.FromErpValidate(data?.Segments, data?.PpmSegments)
+                    ?? classified;
+
+                cache[coa] = (valid, err, segmentType);
+                return (valid, err, segmentType);
             }
             catch (Exception ex)
             {
                 var msg = $"AE API error: {ex.Message}";
-                cache[coa] = (false, msg);
-                return (false, msg);
+                cache[coa] = (false, msg, classified);
+                return (false, msg, classified);
             }
         }
 

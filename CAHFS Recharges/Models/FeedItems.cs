@@ -62,6 +62,17 @@ namespace CAHFS_Recharges.Models
 
         [Column("CreditStringValid")]
         public string? CreditStringValid { get; set; }
+
+        /// <summary>GL or PPM — set at load/validate; drives journal glSegmentString vs ppmSegmentString.</summary>
+        [Column("DebitSegmentType")]
+        [StringLength(10)]
+        public string? DebitSegmentType { get; set; }
+
+        /// <summary>GL or PPM — set at load/validate; drives journal glSegmentString vs ppmSegmentString.</summary>
+        [Column("CreditSegmentType")]
+        [StringLength(10)]
+        public string? CreditSegmentType { get; set; }
+
         [Column("UnprocessedCOAString")]
         public string? UnprocessedCOAString { get; set; }
 

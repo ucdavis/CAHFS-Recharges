@@ -166,11 +166,14 @@ namespace CAHFS_Recharges.Pages.Integrations.Staging
             // Re-validate before saving
             bool debitOk = true;
             bool creditOk = true;
+            string? debitSegmentType = null;
+            string? creditSegmentType = null;
 
             if (!string.IsNullOrWhiteSpace(NewDebitCoa) && NewDebitCoa.Trim() != CurrentItem.DebitChartString)
             {
                 var result = await ValidateCoaAsync(NewDebitCoa.Trim());
                 debitOk = result.IsValid;
+                debitSegmentType = result.SegmentType;
                 if (!debitOk)
                 {
                     DebitValidationSuccess = false;
@@ -182,6 +185,7 @@ namespace CAHFS_Recharges.Pages.Integrations.Staging
             {
                 var result = await ValidateCoaAsync(NewCreditCoa.Trim());
                 creditOk = result.IsValid;
+                creditSegmentType = result.SegmentType;
                 if (!creditOk)
                 {
                     CreditValidationSuccess = false;
@@ -230,6 +234,8 @@ namespace CAHFS_Recharges.Pages.Integrations.Staging
                 item.DebitChartString = newDebit;
                 item.DebitStringValid = "Valid";
                 item.DebitValidationError = null;
+                item.DebitSegmentType = debitSegmentType
+                    ?? CoaSegmentClassifier.Classify(newDebit);
                 debitChanged = true;
             }
 
@@ -242,6 +248,8 @@ namespace CAHFS_Recharges.Pages.Integrations.Staging
                 item.CreditChartString = newCredit;
                 item.CreditStringValid = "Valid";
                 item.CreditValidationError = null;
+                item.CreditSegmentType = creditSegmentType
+                    ?? CoaSegmentClassifier.Classify(newCredit);
                 creditChanged = true;
             }
 
@@ -434,10 +442,12 @@ namespace CAHFS_Recharges.Pages.Integrations.Staging
             }
         }
 
-        private async Task<(bool IsValid, string? Error)> ValidateCoaAsync(string coa)
+        private async Task<(bool IsValid, string? Error, string? SegmentType)> ValidateCoaAsync(string coa)
         {
             if (string.IsNullOrWhiteSpace(coa))
-                return (false, "COA is empty");
+                return (false, "COA is empty", null);
+
+            var classified = CoaSegmentClassifier.Classify(coa);
 
             try
             {
@@ -450,21 +460,25 @@ namespace CAHFS_Recharges.Pages.Integrations.Staging
                 if (resp.Errors?.Any() == true)
                 {
                     var msg = string.Join(" | ", resp.Errors.Select(e => e.Message));
-                    return (false, msg);
+                    return (false, msg, classified);
                 }
 
-                var vr = resp.Data?.ErpValidateChartstring?.ValidationResponse;
+                var data = resp.Data?.ErpValidateChartstring;
+                var vr = data?.ValidationResponse;
                 var valid = vr?.Valid ?? false;
 
                 var err = (vr?.ErrorMessages is { Count: > 0 })
                     ? string.Join(" | ", vr.ErrorMessages)
                     : null;
 
-                return (valid, err);
+                var segmentType = CoaSegmentClassifier.FromErpValidate(data?.Segments, data?.PpmSegments)
+                    ?? classified;
+
+                return (valid, err, segmentType);
             }
             catch (Exception ex)
             {
-                return (false, $"AE API error: {ex.Message}");
+                return (false, $"AE API error: {ex.Message}", classified);
             }
         }
 

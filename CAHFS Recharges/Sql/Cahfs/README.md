@@ -32,8 +32,9 @@ EXEC dbo.C_Load_AE_Feed_Tables_Weekly_V2 @AsOfDate = '2026-11-29'; -- Nov 29–3
 
 1. `001_C_AE_Feed_Items_AccessionNumber.sql`
 2. `003_C_AE_Feed_Batch_WeekDates.sql`
-3. `004_C_Load_AE_Feed_Tables_Weekly_V2_Daily.sql` (CREATE OR ALTER)
-4. `005_SQLAgent_CAEI_CAHFS_AE_Feed_Daily.sql` (SQL Agent job — 1:00 AM local; change job owner from `sa`)
+3. `006_C_AE_Feed_Items_SegmentType.sql` (Debit/CreditSegmentType + backfill)
+4. `004_C_Load_AE_Feed_Tables_Weekly_V2_Daily.sql` (CREATE OR ALTER)
+5. `005_SQLAgent_CAEI_CAHFS_AE_Feed_Daily.sql` (SQL Agent job — 1:00 AM local; change job owner from `sa`)
 
 `002_…INSERT_block.sql` is superseded by `004` for full daily behavior (kept for reference).
 

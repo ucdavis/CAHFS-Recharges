@@ -689,6 +689,31 @@ WHERE A.InvoiceDate >= ''''' + @dt + ''''' '') AS OQ;';
         WHERE i.batchID = @batchID
           AND cl.CUSTCLAS = 'I';
 
+        /* GL vs PPM for journal JSON (matches CoaSegmentClassifier / 006 backfill) */
+        UPDATE dbo.C_AE_Feed_Items
+        SET
+            DebitSegmentType = CASE
+                WHEN DebitChartString IS NULL OR LTRIM(RTRIM(DebitChartString)) = '' THEN NULL
+                WHEN UPPER(LEFT(LTRIM(DebitChartString), 5)) = 'ERROR' THEN NULL
+                WHEN UPPER(LEFT(LTRIM(DebitChartString), 3)) = 'GL-' THEN 'GL'
+                WHEN UPPER(LEFT(LTRIM(DebitChartString), 3)) = 'PPM'
+                  OR UPPER(LEFT(LTRIM(DebitChartString), 2)) IN ('SP', 'CP', 'FP') THEN 'PPM'
+                WHEN DebitChartString LIKE '[0-9][0-9][0-9][0-9A-Ba-b]-%' THEN 'GL'
+                WHEN LEFT(REPLACE(LTRIM(DebitChartString), '-', ''), 1) LIKE '[^0-9]' THEN 'PPM'
+                ELSE 'GL'
+            END,
+            CreditSegmentType = CASE
+                WHEN CreditChartString IS NULL OR LTRIM(RTRIM(CreditChartString)) = '' THEN NULL
+                WHEN UPPER(LEFT(LTRIM(CreditChartString), 5)) = 'ERROR' THEN NULL
+                WHEN UPPER(LEFT(LTRIM(CreditChartString), 3)) = 'GL-' THEN 'GL'
+                WHEN UPPER(LEFT(LTRIM(CreditChartString), 3)) = 'PPM'
+                  OR UPPER(LEFT(LTRIM(CreditChartString), 2)) IN ('SP', 'CP', 'FP') THEN 'PPM'
+                WHEN CreditChartString LIKE '[0-9][0-9][0-9][0-9A-Ba-b]-%' THEN 'GL'
+                WHEN LEFT(REPLACE(LTRIM(CreditChartString), '-', ''), 1) LIKE '[^0-9]' THEN 'PPM'
+                ELSE 'GL'
+            END
+        WHERE batchID = @batchID;
+
         UPDATE b
         SET b.batchTotal = x.sum_amount,
             b.pickupSentFlag = CASE WHEN x.sum_amount IS NULL THEN b.pickupSentFlag ELSE 'P' END

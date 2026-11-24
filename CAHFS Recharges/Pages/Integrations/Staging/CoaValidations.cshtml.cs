@@ -82,6 +82,9 @@ namespace CAHFS_Recharges.Pages.Integrations.Staging
         public string? CreditValidationMessage { get; set; }
         public bool IsValidated { get; set; }
 
+        public bool CanAddDashesDebit { get; set; }
+        public bool CanAddDashesCredit { get; set; }
+
         // Audit history for current item
         public List<CoaCorrectionAudit> ItemAuditHistory { get; set; } = new();
 
@@ -315,6 +318,61 @@ namespace CAHFS_Recharges.Pages.Integrations.Staging
             return RedirectToPage(new { Integration, SelectedBatchId, CurrentItemIndex });
         }
 
+        public async Task<IActionResult> OnPostAddDashesAsync(string side)
+        {
+            if (!await IsOperatorAsync())
+            {
+                SetErrorMessage("You do not have permission to perform this action.");
+                return RedirectToPage(RouteQuery);
+            }
+
+            await LoadPageDataAsync();
+
+            if (CurrentItem == null)
+            {
+                SetErrorMessage("No item selected.");
+                return RedirectToPage(RouteQuery);
+            }
+
+            if (CurrentItem.DoNotInclude)
+            {
+                SetErrorMessage("This line is excluded from the batch. Include it before correcting COA.");
+                return RedirectToPage(RouteQuery);
+            }
+
+            var isDebit = string.Equals(side, "D", StringComparison.OrdinalIgnoreCase);
+            var isCredit = string.Equals(side, "C", StringComparison.OrdinalIgnoreCase);
+            if (!isDebit && !isCredit)
+            {
+                SetErrorMessage("Invalid Add Dashes request.");
+                return RedirectToPage(RouteQuery);
+            }
+
+            var raw = isDebit ? CurrentItem.DebitChartString : CurrentItem.CreditChartString;
+            if (!CoaDashFormatter.TryFormatGl11(raw, out var dashed) || string.IsNullOrWhiteSpace(dashed))
+            {
+                SetErrorMessage("Cannot add dashes: COA must be undashed GL with length 43–59.");
+                return RedirectToPage(RouteQuery);
+            }
+
+            if (isDebit)
+            {
+                NewDebitCoa = dashed;
+                DebitValidationSuccess = null;
+                DebitValidationMessage = null;
+            }
+            else
+            {
+                NewCreditCoa = dashed;
+                CreditValidationSuccess = null;
+                CreditValidationMessage = null;
+            }
+
+            IsValidated = false;
+            SetInfoMessage($"Dashes added to {(isDebit ? "Debit" : "Credit")} COA. Click Validate COA, then Save Correction.");
+            return Page();
+        }
+
         public async Task<IActionResult> OnPostToggleIncludeAsync(Guid recordId)
         {
             if (!await IsOperatorAsync())
@@ -424,6 +482,11 @@ namespace CAHFS_Recharges.Pages.Integrations.Staging
                 if (InvalidItemsInBatch.Any() && CurrentItemIndex >= 0 && CurrentItemIndex < InvalidItemsInBatch.Count)
                 {
                     CurrentItem = InvalidItemsInBatch[CurrentItemIndex];
+
+                    var debitOk = (CurrentItem.DebitStringValid ?? "").Trim() == "Valid";
+                    var creditOk = (CurrentItem.CreditStringValid ?? "").Trim() == "Valid";
+                    CanAddDashesDebit = !debitOk && CoaDashFormatter.CanAddDashes(CurrentItem.DebitChartString);
+                    CanAddDashesCredit = !creditOk && CoaDashFormatter.CanAddDashes(CurrentItem.CreditChartString);
 
                     try
                     {

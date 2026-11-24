@@ -258,8 +258,23 @@ else
                     <h5 class="mb-3">Current COA</h5>
                     <div class="row g-4">
                         <div class="col-md-6">
-                            <label for="current-debit-coa" class="form-label text-muted">Debit COA</label>
-                            <div class="d-flex align-items-start gap-2 flex-wrap">
+                            <div class="d-flex justify-content-between align-items-center gap-2 mb-1">
+                                <label for="current-debit-coa" class="form-label text-muted mb-0">Debit COA</label>
+                                @if (isOperator && !itemExcluded && Model.CanAddDashesDebit)
+                                {
+                                    <form method="post" asp-page-handler="AddDashes" class="d-inline ms-auto">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="Integration" value="@integration" />
+                                        <input type="hidden" name="SelectedBatchId" value="@Model.SelectedBatchId" />
+                                        <input type="hidden" name="CurrentItemIndex" value="@Model.CurrentItemIndex" />
+                                        <input type="hidden" name="side" value="D" />
+                                        <button type="submit" class="btn btn-outline-primary btn-sm" title="Insert GL dashes for undashed chart string of correct length">
+                                            Add Dashes
+                                        </button>
+                                    </form>
+                                }
+                            </div>
+                            <div class="d-flex align-items-start gap-2">
                                 <input type="text" 
                                        id="current-debit-coa"
                                        class="form-control font-mono caei-flex-1 @(!debitIsValid ? "border-danger" : "")" 
@@ -279,19 +294,6 @@ else
                                         <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
                                         Invalid
                                     </span>
-                                    @if (isOperator && !itemExcluded && Model.CanAddDashesDebit)
-                                    {
-                                        <form method="post" asp-page-handler="AddDashes" class="d-inline">
-                                            @Html.AntiForgeryToken()
-                                            <input type="hidden" name="Integration" value="@integration" />
-                                            <input type="hidden" name="SelectedBatchId" value="@Model.SelectedBatchId" />
-                                            <input type="hidden" name="CurrentItemIndex" value="@Model.CurrentItemIndex" />
-                                            <input type="hidden" name="side" value="D" />
-                                            <button type="submit" class="btn btn-outline-primary btn-sm" title="Insert GL dashes for undashed chart string of correct length">
-                                                Add Dashes
-                                            </button>
-                                        </form>
-                                    }
                                 }
                             </div>
                             @if (!debitIsValid && !string.IsNullOrWhiteSpace(Model.CurrentItem.DebitValidationError))
@@ -304,8 +306,23 @@ else
                             }
                         </div>
                         <div class="col-md-6">
-                            <label for="current-credit-coa" class="form-label text-muted">Credit COA</label>
-                            <div class="d-flex align-items-start gap-2 flex-wrap">
+                            <div class="d-flex justify-content-between align-items-center gap-2 mb-1">
+                                <label for="current-credit-coa" class="form-label text-muted mb-0">Credit COA</label>
+                                @if (isOperator && !itemExcluded && Model.CanAddDashesCredit)
+                                {
+                                    <form method="post" asp-page-handler="AddDashes" class="d-inline ms-auto">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="Integration" value="@integration" />
+                                        <input type="hidden" name="SelectedBatchId" value="@Model.SelectedBatchId" />
+                                        <input type="hidden" name="CurrentItemIndex" value="@Model.CurrentItemIndex" />
+                                        <input type="hidden" name="side" value="C" />
+                                        <button type="submit" class="btn btn-outline-primary btn-sm" title="Insert GL dashes for undashed chart string of correct length">
+                                            Add Dashes
+                                        </button>
+                                    </form>
+                                }
+                            </div>
+                            <div class="d-flex align-items-start gap-2">
                                 <input type="text" 
                                        id="current-credit-coa"
                                        class="form-control font-mono caei-flex-1 @(!creditIsValid ? "border-danger" : "")" 
@@ -325,19 +342,6 @@ else
                                         <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
                                         Invalid
                                     </span>
-                                    @if (isOperator && !itemExcluded && Model.CanAddDashesCredit)
-                                    {
-                                        <form method="post" asp-page-handler="AddDashes" class="d-inline">
-                                            @Html.AntiForgeryToken()
-                                            <input type="hidden" name="Integration" value="@integration" />
-                                            <input type="hidden" name="SelectedBatchId" value="@Model.SelectedBatchId" />
-                                            <input type="hidden" name="CurrentItemIndex" value="@Model.CurrentItemIndex" />
-                                            <input type="hidden" name="side" value="C" />
-                                            <button type="submit" class="btn btn-outline-primary btn-sm" title="Insert GL dashes for undashed chart string of correct length">
-                                                Add Dashes
-                                            </button>
-                                        </form>
-                                    }
                                 }
                             </div>
                             @if (!creditIsValid && !string.IsNullOrWhiteSpace(Model.CurrentItem.CreditValidationError))
